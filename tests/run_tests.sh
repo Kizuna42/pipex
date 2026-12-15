@@ -6,7 +6,7 @@ set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PIPEX="$ROOT/pipex"
 BONUS="$ROOT/pipex_bonus"
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 1
 trap 'rm -rf "$WORK"' EXIT
 cd "$WORK" || exit 1
 
@@ -31,9 +31,13 @@ head -c 300000 /dev/zero | tr '\0' 'a' | fold -w 100 > bigfile
 
 mkdir first second
 printf 'not executable\n' > first/tool
-ln -s /bin/cat second/tool
 mkdir first/readfile
-ln -s /bin/cat second/readfile
+# Multicall implementations may reject aliases of cat. Use genuine commands
+# with their own names and a fixed executable for the second lookup.
+for candidate in second/tool second/readfile; do
+	printf '%s\n' '#!/bin/sh' 'exec /bin/cat' > "$candidate" || exit 1
+	chmod +x "$candidate" || exit 1
+done
 for program in "$PIPEX" "$BONUS"; do
 	[ -x "$program" ] || continue
 	PATH="$WORK/first" "$program" infile /bin/cat tool out 2>err; rc=$?
