@@ -6,7 +6,7 @@ set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PIPEX="$ROOT/pipex"
 BONUS="$ROOT/pipex_bonus"
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 1
 trap 'rm -rf "$WORK"' EXIT
 cd "$WORK" || exit 1
 
@@ -20,7 +20,7 @@ ok() { PASS=$((PASS + 1)); printf '  \033[32mOK\033[0m   %s\n' "$1"; }
 ng() { FAIL=$((FAIL + 1)); printf '  \033[31mFAIL\033[0m %s\n' "$1"; }
 
 # expect_eq <name> <expected> <actual>
-now_ms() { date +%s%3N; }
+now_ms() { python3 -c 'import time; print(time.monotonic_ns() // 1000000)'; }
 
 expect_eq() {
 	if [ "$2" = "$3" ]; then ok "$1"; else ng "$1 (expected '$2', got '$3')"; fi
@@ -28,6 +28,32 @@ expect_eq() {
 
 printf 'line1\nhello world\nfoo bar\nhello again\n' > infile
 head -c 300000 /dev/zero | tr '\0' 'a' | fold -w 100 > bigfile
+
+mkdir first second
+printf 'not executable\n' > first/tool
+mkdir first/readfile
+# Multicall implementations may reject aliases of cat. Use genuine commands
+# with their own names and a fixed executable for the second lookup.
+for candidate in second/tool second/readfile; do
+	printf '%s\n' '#!/bin/sh' 'exec /bin/cat' > "$candidate" || exit 1
+	chmod +x "$candidate" || exit 1
+done
+for program in "$PIPEX" "$BONUS"; do
+	[ -x "$program" ] || continue
+	PATH="$WORK/first" "$program" infile /bin/cat tool out 2>err; rc=$?
+	expect_eq "$program: non-executable in PATH" 126 "$rc"
+	expect_eq "$program: diagnostic identifies command" 1 "$(grep -c tool err)"
+	PATH="$WORK/first:$WORK/second" "$program" infile /bin/cat tool out
+	expect_eq "$program: skip non-executable candidate" "$(cat infile)" "$(cat out)"
+	PATH="$WORK/first:$WORK/second" "$program" infile /bin/cat readfile out
+	expect_eq "$program: skip directory and find the next executable" "$(cat infile)" "$(cat out)"
+	"$program" infile cat $'grep\thello' out
+	expect_eq "$program: tab-separated argument" "$(grep hello infile)" "$(cat out)"
+	"$program" infile cat $'  \t  ' out 2>err; rc=$?
+	expect_eq "$program: blank command" 127 "$rc"
+	"$program" infile cat ./first/tool out 2>err; rc=$?
+	expect_eq "$program: explicit non-executable file" 126 "$rc"
+done
 
 echo "== mandatory"
 
@@ -68,7 +94,7 @@ expect_eq "bad argument count -> non-zero" 1 "$rc"
 
 rm -f newout
 (umask 022 && "$PIPEX" infile cat cat newout)
-expect_eq "outfile is created with 0644 (umask 022)" "644" "$(stat -c '%a' newout)"
+expect_eq "outfile is created with 0644 (umask 022)" "644" "$(python3 -c 'import os; print(format(os.stat("newout").st_mode & 0o777, "o"))' )"
 
 if [ -x "$BONUS" ]; then
 	echo "== bonus"
@@ -109,7 +135,7 @@ if [ -x "$BONUS" ]; then
 	rm -f out
 	timeout 10 "$BONUS" here_doc END cat "wc -c" out < <(cat bigfile; printf "\nEND\n"); rc=$?
 	expect_eq "here_doc: large input (> pipe buffer) does not deadlock" 0 "$rc"
-	expect_eq "here_doc: large input byte count" "$(( $(wc -c < bigfile) + 1 ))" "$(cat out)"
+	expect_eq "here_doc: large input byte count" "$(( $(wc -c < bigfile) + 1 ))" "$(tr -d ' ' < out)"
 
 	rm -f out
 	timeout 10 "$BONUS" here_doc END "echo hi" cat out < <(cat bigfile; printf "\nEND\n"); rc=$?
@@ -128,7 +154,7 @@ if [ -x "$BONUS" ]; then
 	head -c 1200000 /dev/zero | tr '\0' 'b' | fold -w 99 > hd_mb; echo >> hd_mb
 	{ cat hd_mb; echo END; } | timeout 5 "$BONUS" here_doc END cat "wc -c" out; rc=$?
 	expect_eq "here_doc: >1MB input finishes within 5s" 0 "$rc"
-	expect_eq "here_doc: >1MB input byte count" "$(wc -c < hd_mb)" "$(tr -d ' ' < out)"
+	expect_eq "here_doc: >1MB input byte count" "$(wc -c < hd_mb | tr -d ' ')" "$(tr -d ' ' < out)"
 
 	# 途中のコマンドも全て待ってから終了する（bash: < infile sleep 2 | ls > out）
 	t0=$(now_ms)

@@ -12,89 +12,94 @@
 
 #include "pipex.h"
 
-static void	free_split(char **arr)
+static int	free_split(char **arr, int result)
 {
 	int	i;
 
-	if (!arr)
-		return ;
 	i = 0;
-	while (arr[i])
+	while (arr && arr[i])
 		free(arr[i++]);
 	free(arr);
+	return (result);
 }
 
-static char	**get_paths(char **envp)
+static int	try_command(char *dir, char **cmd, char **envp)
 {
-	int	i;
+	char	*prefix;
+	char	*path;
+	int		failure;
 
-	i = 0;
-	while (envp && envp[i])
-	{
-		if (ft_strncmp(envp[i], "PATH=", 5) == 0)
-			return (ft_split(envp[i] + 5, ':'));
-		i++;
-	}
-	return (NULL);
+	prefix = ft_strjoin(dir, "/");
+	if (!prefix)
+		return (ENOMEM);
+	path = ft_strjoin(prefix, cmd[0]);
+	free(prefix);
+	if (!path)
+		return (ENOMEM);
+	execve(path, cmd, envp);
+	failure = errno;
+	free(path);
+	return (failure);
 }
 
-char	*find_path(char *cmd, char **envp)
+static int	search(char **cmd, char **envp)
 {
 	char	**paths;
-	char	*path;
-	char	*part_path;
+	int		failure;
+	int		result;
 	int		i;
 
-	if (ft_strchr(cmd, '/'))
-		return (ft_strdup(cmd));
-	paths = get_paths(envp);
+	i = 0;
+	while (envp && envp[i] && ft_strncmp(envp[i], "PATH=", 5))
+		i++;
+	if (!envp || !envp[i])
+		return (ENOENT);
+	paths = ft_split(envp[i] + 5, ':');
+	if (!paths)
+		return (ENOMEM);
+	result = ENOENT;
 	i = -1;
-	while (paths && paths[++i])
+	while (paths[++i])
 	{
-		part_path = ft_strjoin(paths[i], "/");
-		path = ft_strjoin(part_path, cmd);
-		free(part_path);
-		if (path && access(path, X_OK) == 0)
-		{
-			free_split(paths);
-			return (path);
-		}
-		free(path);
+		failure = try_command(paths[i], cmd, envp);
+		if (failure == ENOENT || failure == ENOTDIR)
+			continue ;
+		result = failure;
+		if (failure != EACCES && failure != EISDIR)
+			break ;
 	}
-	free_split(paths);
-	return (NULL);
+	return (free_split(paths, result));
 }
 
 void	error(void)
 {
-	perror("\033[31mError");
+	perror("pipex");
 	exit(EXIT_FAILURE);
 }
 
 void	execute(char *argv, char **envp)
 {
 	char	**cmd;
-	char	*path;
-	int		status;
+	int		i;
 
+	i = -1;
+	while (argv[++i])
+		if (argv[i] == '\t')
+			argv[i] = ' ';
 	cmd = ft_split(argv, ' ');
-	path = NULL;
-	if (cmd && cmd[0])
-		path = find_path(cmd[0], envp);
-	if (!path)
-	{
-		ft_putstr_fd("\033[31mError: command not found: ", 2);
-		ft_putstr_fd(argv, 2);
-		ft_putstr_fd("\n\033[0m", 2);
-		free_split(cmd);
-		exit(127);
-	}
-	execve(path, cmd, envp);
-	status = 126;
-	if (errno == ENOENT)
-		status = 127;
-	perror("\033[31mError");
-	free(path);
-	free_split(cmd);
-	exit(status);
+	if (!cmd)
+		error();
+	errno = ENOENT;
+	if (cmd[0] && ft_strchr(cmd[0], '/'))
+		execve(cmd[0], cmd, envp);
+	else if (cmd[0])
+		errno = search(cmd, envp);
+	i = 126;
+	if (errno == ENOENT || errno == ENOTDIR)
+		i = 127;
+	if (cmd[0])
+		perror(cmd[0]);
+	else
+		ft_putstr_fd("pipex: empty command\n", 2);
+	exit(free_split(cmd, i));
 }

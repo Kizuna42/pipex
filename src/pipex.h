@@ -24,7 +24,6 @@
 
 /* Mandatory functions */
 void	error(void);
-char	*find_path(char *cmd, char **envp);
 void	execute(char *argv, char **envp);
 
 /* Bonus functions */

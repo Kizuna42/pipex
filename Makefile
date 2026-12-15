@@ -28,13 +28,17 @@ BONUS_OBJS = $(BONUS_SRCS:.c=.o)
 
 all: $(NAME)
 
-$(LIBFT):
-	make -C $(LIBFT_DIR)
+$(OBJS) $(BONUS_OBJS): src/pipex.h libft/libft.h
+
+$(LIBFT): $(wildcard libft/src/*/*.c libft/src/*/*/*.c) libft/libft.h
+	$(MAKE) -C $(LIBFT_DIR)
 
 $(NAME): $(LIBFT) $(OBJS)
 	cc $(CFLAGS) $(OBJS) -L$(LIBFT_DIR) -lft -o $(NAME)
 
-bonus: $(LIBFT) $(BONUS_OBJS)
+bonus: $(NAME_BONUS)
+
+$(NAME_BONUS): $(LIBFT) $(BONUS_OBJS)
 	cc $(CFLAGS) $(BONUS_OBJS) -L$(LIBFT_DIR) -lft -o $(NAME_BONUS)
 
 clean:
@@ -45,7 +49,8 @@ fclean: clean
 	$(RM) $(NAME) $(NAME_BONUS)
 	make fclean -C $(LIBFT_DIR)
 
-re: fclean all
+re: fclean
+	$(MAKE) all
 
 test: all bonus
 	./tests/run_tests.sh

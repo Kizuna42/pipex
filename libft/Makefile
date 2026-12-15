@@ -109,7 +109,7 @@ ALL_OBJS = $(ALL_SRCS:.c=.o)
 
 all: $(NAME)
 
-%.o: %.c
+%.o: %.c libft.h
 	$(CC) $(CFLAGS) $(INCLUDES) -c $< -o $@
 
 $(NAME): $(ALL_OBJS)

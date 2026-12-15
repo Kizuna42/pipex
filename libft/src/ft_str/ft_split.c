@@ -31,7 +31,7 @@ static size_t	ft_countword(char const *s, char c)
 	return (count);
 }
 
-static int	free_lst(char **lst, int i)
+static char	**free_lst(char **lst, int i)
 {
 	while (i--)
 		free(lst[i]);
@@ -68,7 +68,7 @@ char	**ft_split(char const *s, char c)
 			word_len = get_word_len(s, c);
 			lst[i] = ft_substr(s, 0, word_len);
 			if (!lst[i])
-				free_lst(lst, i - 1);
+				return (free_lst(lst, i));
 			i++;
 			s += word_len;
 		}
