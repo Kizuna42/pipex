@@ -38,6 +38,8 @@ static int	try_command(char *dir, char **cmd, char **envp)
 		return (ENOMEM);
 	execve(path, cmd, envp);
 	failure = errno;
+	if (failure == EACCES && is_directory(path))
+		failure = ENOENT;
 	free(path);
 	return (failure);
 }

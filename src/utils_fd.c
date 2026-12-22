@@ -27,3 +27,14 @@ int	reserve_stdio(void)
 	close(fd);
 	return (0);
 }
+
+int	is_directory(char *path)
+{
+	int	fd;
+
+	fd = open(path, O_RDONLY | O_DIRECTORY);
+	if (fd == -1)
+		return (0);
+	close(fd);
+	return (1);
+}

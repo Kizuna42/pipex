@@ -43,6 +43,12 @@ for program in "$PIPEX" "$BONUS"; do
 	PATH="$WORK/first" "$program" infile /bin/cat tool out 2>err; rc=$?
 	expect_eq "$program: non-executable in PATH" 126 "$rc"
 	expect_eq "$program: diagnostic identifies command" 1 "$(grep -c tool err)"
+	PATH="$WORK/first" "$program" infile /bin/cat readfile out 2>err; rc=$?
+	expect_eq "$program: only a directory matches in PATH -> 127" 127 "$rc"
+	"$program" infile cat .. out 2>err; rc=$?
+	expect_eq "$program: '..' as a command -> 127" 127 "$rc"
+	"$program" infile cat ./first/readfile out 2>err; rc=$?
+	expect_eq "$program: explicit path to a directory -> 126" 126 "$rc"
 	PATH="$WORK/first:$WORK/second" "$program" infile /bin/cat tool out
 	expect_eq "$program: skip non-executable candidate" "$(cat infile)" "$(cat out)"
 	PATH="$WORK/first:$WORK/second" "$program" infile /bin/cat readfile out
