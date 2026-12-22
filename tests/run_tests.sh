@@ -53,6 +53,15 @@ for program in "$PIPEX" "$BONUS"; do
 	expect_eq "$program: blank command" 127 "$rc"
 	"$program" infile cat ./first/tool out 2>err; rc=$?
 	expect_eq "$program: explicit non-executable file" 126 "$rc"
+	# 標準入出力を閉じて起動されても、子の 0〜2 番を壊さない（シェルと同じ結果になる）
+	rm -f out
+	timeout 10 "$program" infile cat cat out <&- 2>err; rc=$?
+	expect_eq "$program: closed stdin: exit status 0" 0 "$rc"
+	expect_eq "$program: closed stdin: output" "$(cat infile)" "$(cat out)"
+	rm -f out
+	timeout 10 "$program" infile cat cat out >&- 2>err; rc=$?
+	expect_eq "$program: closed stdout: exit status 0" 0 "$rc"
+	expect_eq "$program: closed stdout: output" "$(cat infile)" "$(cat out)"
 done
 
 echo "== mandatory"
@@ -102,6 +111,11 @@ if [ -x "$BONUS" ]; then
 	"$BONUS" infile cat "grep hello" "wc -l" out; rc=$?
 	expect_eq "multiple pipes" "2" "$(tr -d ' ' < out)"
 	expect_eq "multiple pipes: exit status 0" 0 "$rc"
+
+	rm -f out
+	timeout 10 "$BONUS" infile cat cat cat out <&- 2>err; rc=$?
+	expect_eq "multiple pipes: closed stdin: exit status 0" 0 "$rc"
+	expect_eq "multiple pipes: closed stdin: output" "$(cat infile)" "$(cat out)"
 
 	timeout 10 "$BONUS" bigfile cat cat cat "wc -c" out; rc=$?
 	expect_eq "multiple pipes: large output does not deadlock" 0 "$rc"

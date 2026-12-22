@@ -17,8 +17,9 @@ CFLAGS = -Wall -Wextra -Werror $(EXTRA_CFLAGS)
 ASAN_FLAGS = -g -fsanitize=address
 RM = rm -rf
 
-SRCS = src/pipex.c src/utils.c
-BONUS_SRCS = src/pipex_bonus.c src/utils_bonus.c src/utils.c
+SRCS = src/pipex.c src/utils.c src/utils_fd.c
+BONUS_SRCS = src/pipex_bonus.c src/utils_bonus.c src/utils.c \
+	src/utils_fd.c
 
 LIBFT_DIR = libft
 LIBFT = $(LIBFT_DIR)/libft.a

@@ -108,6 +108,8 @@ int	main(int argc, char **argv, char **envp)
 
 	if (argc >= 5)
 	{
+		if (reserve_stdio() == -1)
+			error();
 		if (ft_strcmp(argv[1], "here_doc") == 0)
 		{
 			i = 3;
