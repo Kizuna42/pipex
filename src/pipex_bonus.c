@@ -12,7 +12,7 @@
 
 #include "pipex.h"
 
-void	child_process(char *argv, char **envp)
+void	child_process(char *argv, char **envp, int fileout)
 {
 	pid_t	pid;
 	int		fd[2];
@@ -27,6 +27,8 @@ void	child_process(char *argv, char **envp)
 		close(fd[0]);
 		dup2(fd[1], STDOUT_FILENO);
 		close(fd[1]);
+		if (fileout != -1)
+			close(fileout);
 		execute(argv, envp);
 	}
 	close(fd[1]);
@@ -34,15 +36,13 @@ void	child_process(char *argv, char **envp)
 	close(fd[0]);
 }
 
-void	here_doc(char *limiter, int argc)
+void	here_doc(char *limiter, int fileout)
 {
 	pid_t	writer;
 	int		fd[2];
 	char	*buf;
 	size_t	len;
 
-	if (argc < 6)
-		usage();
 	buf = read_heredoc(limiter, &len);
 	if (pipe(fd) == -1)
 		error();
@@ -52,6 +52,8 @@ void	here_doc(char *limiter, int argc)
 	if (writer == 0)
 	{
 		close(fd[0]);
+		if (fileout != -1)
+			close(fileout);
 		write(fd[1], buf, len);
 		close(fd[1]);
 		free(buf);
@@ -108,11 +110,15 @@ int	main(int argc, char **argv, char **envp)
 
 	if (argc >= 5)
 	{
+		if (reserve_stdio() == -1)
+			error();
 		if (ft_strcmp(argv[1], "here_doc") == 0)
 		{
+			if (argc < 6)
+				usage();
 			i = 3;
 			fileout = open_file(argv[argc - 1], 0);
-			here_doc(argv[2], argc);
+			here_doc(argv[2], fileout);
 		}
 		else
 		{
@@ -120,7 +126,7 @@ int	main(int argc, char **argv, char **envp)
 			i = setup_infile(argv[1]);
 		}
 		while (i < argc - 2)
-			child_process(argv[i++], envp);
+			child_process(argv[i++], envp, fileout);
 		return (run_last(argv[argc - 2], envp, fileout));
 	}
 	usage();

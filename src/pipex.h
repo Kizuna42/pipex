@@ -25,6 +25,8 @@
 /* Mandatory functions */
 void	error(void);
 void	execute(char *argv, char **envp);
+int		reserve_stdio(void);
+int		is_directory(char *path);
 
 /* Bonus functions */
 int		open_file(char *argv, int i);

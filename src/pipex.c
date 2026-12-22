@@ -68,7 +68,7 @@ int	main(int argc, char **argv, char **envp)
 		ft_putstr_fd("Ex: ./pipex <file1> <cmd1> <cmd2> <file2>\n", 1);
 		return (EXIT_FAILURE);
 	}
-	if (pipe(fd) == -1)
+	if (reserve_stdio() == -1 || pipe(fd) == -1)
 		error();
 	pid1 = fork();
 	if (pid1 == -1)

@@ -43,6 +43,12 @@ for program in "$PIPEX" "$BONUS"; do
 	PATH="$WORK/first" "$program" infile /bin/cat tool out 2>err; rc=$?
 	expect_eq "$program: non-executable in PATH" 126 "$rc"
 	expect_eq "$program: diagnostic identifies command" 1 "$(grep -c tool err)"
+	PATH="$WORK/first" "$program" infile /bin/cat readfile out 2>err; rc=$?
+	expect_eq "$program: only a directory matches in PATH -> 127" 127 "$rc"
+	"$program" infile cat .. out 2>err; rc=$?
+	expect_eq "$program: '..' as a command -> 127" 127 "$rc"
+	"$program" infile cat ./first/readfile out 2>err; rc=$?
+	expect_eq "$program: explicit path to a directory -> 126" 126 "$rc"
 	PATH="$WORK/first:$WORK/second" "$program" infile /bin/cat tool out
 	expect_eq "$program: skip non-executable candidate" "$(cat infile)" "$(cat out)"
 	PATH="$WORK/first:$WORK/second" "$program" infile /bin/cat readfile out
@@ -53,6 +59,15 @@ for program in "$PIPEX" "$BONUS"; do
 	expect_eq "$program: blank command" 127 "$rc"
 	"$program" infile cat ./first/tool out 2>err; rc=$?
 	expect_eq "$program: explicit non-executable file" 126 "$rc"
+	# 標準入出力を閉じて起動されても、子の 0〜2 番を壊さない（シェルと同じ結果になる）
+	rm -f out
+	timeout 10 "$program" infile cat cat out <&- 2>err; rc=$?
+	expect_eq "$program: closed stdin: exit status 0" 0 "$rc"
+	expect_eq "$program: closed stdin: output" "$(cat infile)" "$(cat out)"
+	rm -f out
+	timeout 10 "$program" infile cat cat out >&- 2>err; rc=$?
+	expect_eq "$program: closed stdout: exit status 0" 0 "$rc"
+	expect_eq "$program: closed stdout: output" "$(cat infile)" "$(cat out)"
 done
 
 echo "== mandatory"
@@ -102,6 +117,11 @@ if [ -x "$BONUS" ]; then
 	"$BONUS" infile cat "grep hello" "wc -l" out; rc=$?
 	expect_eq "multiple pipes" "2" "$(tr -d ' ' < out)"
 	expect_eq "multiple pipes: exit status 0" 0 "$rc"
+
+	rm -f out
+	timeout 10 "$BONUS" infile cat cat cat out <&- 2>err; rc=$?
+	expect_eq "multiple pipes: closed stdin: exit status 0" 0 "$rc"
+	expect_eq "multiple pipes: closed stdin: output" "$(cat infile)" "$(cat out)"
 
 	timeout 10 "$BONUS" bigfile cat cat cat "wc -c" out; rc=$?
 	expect_eq "multiple pipes: large output does not deadlock" 0 "$rc"
@@ -155,6 +175,30 @@ if [ -x "$BONUS" ]; then
 	{ cat hd_mb; echo END; } | timeout 5 "$BONUS" here_doc END cat "wc -c" out; rc=$?
 	expect_eq "here_doc: >1MB input finishes within 5s" 0 "$rc"
 	expect_eq "here_doc: >1MB input byte count" "$(wc -c < hd_mb | tr -d ' ')" "$(tr -d ' ' < out)"
+
+	rm -f hd_new
+	"$BONUS" here_doc END cat hd_new </dev/null >/dev/null 2>&1; rc=$?
+	expect_eq "here_doc: too few arguments -> 1" 1 "$rc"
+	expect_eq "here_doc: too few arguments: outfile is not created" 0 "$([ -e hd_new ] && echo 1 || echo 0)"
+
+	# 最後のコマンドが終われば、途中のコマンドや here_doc の書き手が残っていても
+	# outfile の読み手に EOF が届く。wait_eof は EOF の印を最大 5 秒待ち、届けば記録する
+	printf '%s\n' '#!/bin/sh' 'i=0' 'while [ $i -lt 50 ]; do' \
+		'	[ -e eof ] && : > saw_eof && exit 0' '	sleep 0.1; i=$((i + 1))' 'done' > wait_eof
+	chmod +x wait_eof
+	mkfifo fifo
+	for mode in infile here_doc; do
+		rm -f eof saw_eof
+		(timeout 10 cat fifo > /dev/null; : > eof) &
+		if [ "$mode" = infile ]; then
+			timeout 10 "$BONUS" infile ./wait_eof "echo hi" fifo
+		else
+			# パイプの容量を超える入力を読まずに残し、書き手の子を生かしておく
+			timeout 10 "$BONUS" here_doc END ./wait_eof "echo hi" fifo < <(cat bigfile; printf "\nEND\n")
+		fi
+		wait
+		expect_eq "$mode: outfile is not held open by earlier processes" 1 "$([ -e saw_eof ] && echo 1 || echo 0)"
+	done
 
 	# 途中のコマンドも全て待ってから終了する（bash: < infile sleep 2 | ls > out）
 	t0=$(now_ms)
