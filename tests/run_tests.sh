@@ -170,6 +170,30 @@ if [ -x "$BONUS" ]; then
 	expect_eq "here_doc: >1MB input finishes within 5s" 0 "$rc"
 	expect_eq "here_doc: >1MB input byte count" "$(wc -c < hd_mb | tr -d ' ')" "$(tr -d ' ' < out)"
 
+	rm -f hd_new
+	"$BONUS" here_doc END cat hd_new </dev/null >/dev/null 2>&1; rc=$?
+	expect_eq "here_doc: too few arguments -> 1" 1 "$rc"
+	expect_eq "here_doc: too few arguments: outfile is not created" 0 "$([ -e hd_new ] && echo 1 || echo 0)"
+
+	# 最後のコマンドが終われば、途中のコマンドや here_doc の書き手が残っていても
+	# outfile の読み手に EOF が届く。wait_eof は EOF の印を最大 5 秒待ち、届けば記録する
+	printf '%s\n' '#!/bin/sh' 'i=0' 'while [ $i -lt 50 ]; do' \
+		'	[ -e eof ] && : > saw_eof && exit 0' '	sleep 0.1; i=$((i + 1))' 'done' > wait_eof
+	chmod +x wait_eof
+	mkfifo fifo
+	for mode in infile here_doc; do
+		rm -f eof saw_eof
+		(timeout 10 cat fifo > /dev/null; : > eof) &
+		if [ "$mode" = infile ]; then
+			timeout 10 "$BONUS" infile ./wait_eof "echo hi" fifo
+		else
+			# パイプの容量を超える入力を読まずに残し、書き手の子を生かしておく
+			timeout 10 "$BONUS" here_doc END ./wait_eof "echo hi" fifo < <(cat bigfile; printf "\nEND\n")
+		fi
+		wait
+		expect_eq "$mode: outfile is not held open by earlier processes" 1 "$([ -e saw_eof ] && echo 1 || echo 0)"
+	done
+
 	# 途中のコマンドも全て待ってから終了する（bash: < infile sleep 2 | ls > out）
 	t0=$(now_ms)
 	timeout 10 "$BONUS" infile "sleep 2" ls out; rc=$?
